@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>254 Face Detection Lab - AI</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="logo" aria-hidden="true">
+    <svg viewBox="0 0 64 64" width="56" height="56"><rect x="2" y="2" width="60" height="60" rx="8" fill="#16324f"/><path d="M14 26 V14 H26 M38 14 H50 V26 M50 38 V50 H38 M26 50 H14 V38" fill="none" stroke="#ff6b57" stroke-width="4" stroke-linecap="round"/><circle cx="32" cy="29" r="9" fill="#f2c49b"/><path d="M19 50 Q32 38 45 50" fill="#2e6da4"/></svg>
+  </div>
+  <div>
+    <p class="kicker">Project 254 - AI</p>
+    <h1>Face Detection Lab</h1>
+    <p class="sub">A hands-on lab for the oldest trick in computer vision: find skin-colored regions and guess where faces are.</p>
+  </div>
+</header>
+<main>
+  <section class="notice">
+    <strong>Honest label:</strong> this is a heuristic lab, not real ML face detection and not face recognition. It never identifies who a person is. It only looks for clusters of skin-colored pixels using classic color rules, then keeps clusters whose size and shape could plausibly be a face. Wood, sand, orange walls and hands will fool it, and faces in shadow or unusual light will be missed. That is the lesson of the lab.
+  </section>
+  <section class="notice privacy">
+    <strong>Privacy:</strong> everything runs locally in your browser. Uploaded photos and camera frames are drawn to a canvas on this page only. Nothing is uploaded, stored or sent anywhere, and history keeps only detection counts.
+  </section>
+
+  <section class="layout">
+    <div class="card">
+      <h2>1. Get a scene</h2>
+      <p class="fieldLabel">Built-in sample scenes (drawn with code):</p>
+      <div class="samples" id="sampleBtns"></div>
+      <div class="row">
+        <label class="btn ghost fileBtn">Upload photo
+          <input type="file" id="fileInput" accept="image/*" hidden>
+        </label>
+        <span id="fileName" class="muted">No file chosen. PNG or JPG, up to 8 MB.</span>
+      </div>
+      <div class="canvasWrap">
+        <canvas id="stage" width="480" height="360"></canvas>
+        <canvas id="overlay" width="480" height="360" aria-hidden="true"></canvas>
+      </div>
+      <p id="canvasHint" class="canvasHint">Pick a sample scene to begin.</p>
+
+      <h3>Draw your own test</h3>
+      <div class="row tools">
+        <span class="swatches" id="swatches"></span>
+        <label>Custom <input type="color" id="brushColor" value="#e8b08a"></label>
+        <label>Brush <input type="range" id="brushSize" min="4" max="70" value="34"> <span id="brushSizeVal">34</span></label>
+        <button type="button" id="btnClear" class="btn ghost small">Clear canvas</button>
+      </div>
+      <p class="muted">Paint a skin-colored oval on the canvas, then run detection. Paint a wide skin-colored bar to see the shape filter reject it.</p>
+
+      <h3>Camera (optional)</h3>
+      <div class="row">
+        <button type="button" id="btnCamera" class="btn ghost small">Start camera</button>
+        <button type="button" id="btnSnapshot" class="btn ghost small" disabled>Take snapshot to canvas</button>
+        <button type="button" id="btnStopCamera" class="btn ghost small" disabled>Stop camera</button>
+      </div>
+      <video id="camVideo" width="480" height="360" autoplay muted playsinline hidden></video>
+      <p id="cameraMsg" class="muted">Camera is off. It only starts when you press the button, and frames stay on this page.</p>
+    </div>
+
+    <div class="card">
+      <h2>2. Tune and detect</h2>
+      <div class="control">
+        <label for="sensitivity">Skin-color sensitivity <span id="sensitivityVal">50</span></label>
+        <input type="range" id="sensitivity" min="0" max="100" value="50">
+        <p class="muted">Higher accepts a wider range of colors as skin: fewer misses, more false positives.</p>
+      </div>
+      <div class="control">
+        <label for="minSize">Minimum region size <span id="minSizeVal">40</span> cells</label>
+        <input type="range" id="minSize" min="5" max="300" value="40">
+        <p class="muted">Smaller values find distant faces but also pick up noise and hands.</p>
+      </div>
+      <div class="row">
+        <label class="checkLabel"><input type="checkbox" id="showMask"> Show skin mask overlay</label>
+        <span class="spacer"></span>
+        <button type="button" id="btnDetect" class="btn primary">Run detection</button>
+      </div>
+      <p id="errorMsg" class="error" role="alert" hidden></p>
+
+      <h2 class="resultTitle">3. Result</h2>
+      <p id="resultEmpty" class="muted">No detection run yet.</p>
+      <div id="resultBody" hidden>
+        <p class="verdictLabel">Face-like regions found</p>
+        <p id="verdict" class="verdict">0</p>
+        <p id="statsLine" class="muted"></p>
+        <div class="tableWrap">
+          <table>
+            <thead><tr><th>Region</th><th>Position x, y</th><th>Size w x h</th><th>Fill</th></tr></thead>
+            <tbody id="boxBody"></tbody>
+          </table>
+        </div>
+        <p class="muted">Boxes are drawn on the canvas. A box means "a face-shaped cluster of skin-colored pixels", nothing more. It does not confirm a real face and never identifies a person.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="row">
+      <h2 class="noMargin">Detection history</h2>
+      <span class="spacer"></span>
+      <button type="button" id="btnClearHistory" class="btn ghost small">Clear history</button>
+    </div>
+    <p class="muted">Counts and settings only, stored in this browser. No images, no faces, no identities.</p>
+    <ul id="historyList" class="historyList"></ul>
+    <p id="historyEmpty" class="muted">No detections yet.</p>
+  </section>
+
+  <section class="card">
+    <h2>How it works</h2>
+    <ol class="steps">
+      <li>Skin-color test: each sampled pixel is checked with two classic rules, an RGB rule (red strongest, enough spread between channels) and a YCbCr rule (the color-difference values where skin tones cluster across many skin shades). Passing either rule marks the pixel as skin-colored.</li>
+      <li>Downsampling: the image is reduced to a grid of at most about 160 by 120 cells so the scan stays fast.</li>
+      <li>Connected components: neighbouring skin cells are grouped into regions with a flood-fill search.</li>
+      <li>Shape filter: a region is kept only if it is big enough, fills a reasonable share of its bounding box, and has a face-plausible width-to-height ratio. Wide bars and tiny specks are rejected.</li>
+      <li>Real systems do far more: trained detectors look for eyes, nose and face structure at many scales, which is why they survive wood tables and orange walls. This lab deliberately shows where the simple color-only approach breaks.</li>
+    </ol>
+  </section>
+</main>
+<footer>Built by MITHAIGHAR TOUFIQ</footer>
+<script src="script.js"></script>
+</body>
+</html>
